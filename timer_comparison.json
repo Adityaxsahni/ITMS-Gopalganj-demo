@@ -1,0 +1,49 @@
+{
+  "demand": "synthetic morning profile (replace with field counts)",
+  "duration_s": 3600,
+  "seeds": 5,
+  "fixed_plan": {
+    "N": 30,
+    "W": 30,
+    "E": 30
+  },
+  "results": {
+    "fixed": {
+      "avg_delay_s": 33.9,
+      "served_pcu": 1764.0,
+      "left_in_queue_pcu": 19.0,
+      "max_queue_pcu": {
+        "N": 17,
+        "W": 29,
+        "E": 12
+      },
+      "avg_delay_by_approach_s_seed1": {
+        "N": 30.9,
+        "W": 38.5,
+        "E": 28.1
+      }
+    },
+    "smart": {
+      "avg_delay_s": 21.0,
+      "served_pcu": 1773.6,
+      "left_in_queue_pcu": 9.4,
+      "max_queue_pcu": {
+        "N": 14,
+        "W": 20,
+        "E": 14
+      },
+      "avg_delay_by_approach_s_seed1": {
+        "N": 21.6,
+        "W": 18.8,
+        "E": 22.7
+      }
+    }
+  },
+  "smart_last_plan_seed1": {
+    "N": 10,
+    "W": 16,
+    "E": 10
+  },
+  "caveat": "Simple queueing model, not SUMO and not field data.",
+  "delay_change_pct": -38.1
+}

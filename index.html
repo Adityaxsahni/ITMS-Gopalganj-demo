@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta property="og:title" content="ITMS Gopalganj Prototype">
+<meta property="og:description" content="AI traffic detection on real road video: Detect. Alert. Adapt.">
+<meta property="og:image" content="thumb.jpg">
+<style>body{margin:0}</style>
+<title>ITMS Gopalganj Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a traffic control-room page. A live junction replay leads, then evidence, results and method, in one readable column with a wide replay band. */
+:root {
+  --bg: #EEF2F0; --surface: #FFFFFF; --ink: #17201D; --muted: #56645F; --line: #D3DBD8;
+  --accent: #D18A06; --accent-ink: #7E5300; --accent-soft: #FFF3D6;
+  --go: #1C8048; --stop: #BF2F28; --info: #546B85;
+  --road: #3B4240; --verge: #B9C7B5; --mark: #F4F4EF;
+  --display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111614; --surface: #19201D; --ink: #E6ECE9; --muted: #9AA7A2; --line: #2B3531;
+  --accent: #F0A92A; --accent-ink: #F3BA55; --accent-soft: #33280F;
+  --go: #3DC47B; --stop: #F0645A; --info: #8FA9C6;
+  --road: #2C3331; --verge: #26332A; --mark: #E8E8E2; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111614; --surface: #19201D; --ink: #E6ECE9; --muted: #9AA7A2; --line: #2B3531;
+  --accent: #F0A92A; --accent-ink: #F3BA55; --accent-soft: #33280F;
+  --go: #3DC47B; --stop: #F0645A; --info: #8FA9C6;
+  --road: #2C3331; --verge: #26332A; --mark: #E8E8E2; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 400 1rem/1.6 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 2.5rem 4rem; display: grid; gap: 3.5rem; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.1; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.6rem, 6vw, 4.2rem); letter-spacing: 0.01em; }
+h2 { font-size: clamp(1.8rem, 3.4vw, 2.4rem); }
+h3 { font-size: 1.35rem; }
+p { margin: 0; max-width: 68ch; }
+.kicker { font: 500 0.78rem/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-ink); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+section { display: grid; gap: 1.25rem; }
+.head { display: grid; gap: 0.6rem; }
+a { color: var(--accent-ink); }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+
+header.top { display: grid; gap: 1rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chip { font: 500 0.8rem/1 var(--mono); padding: 0.45rem 0.65rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); }
+.chip b { color: var(--ink); font-weight: 500; }
+
+/* replay */
+.replay { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; align-items: start; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.75rem; display: grid; gap: 0.75rem; min-width: 0; }
+canvas { width: 100%; height: auto; display: block; border-radius: 3px; }
+.controls { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+button, select { font: 500 0.9rem/1 var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.55rem 0.8rem; cursor: pointer; }
+button:hover, select:hover { border-color: var(--accent); }
+button:focus-visible, select:focus-visible, input:focus-visible, li[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #1B1405; min-width: 5.5rem; }
+input[type=range] { flex: 1 1 200px; accent-color: var(--accent); }
+.clock { font: 500 1rem/1 var(--mono); font-variant-numeric: tabular-nums; min-width: 6.5rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; display: grid; gap: 0.9rem; min-width: 0; }
+.panel h3 { font-size: 1.1rem; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.8rem; font-size: 0.9rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.lights { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.light { font: 500 0.78rem/1 var(--mono); padding: 0.35rem 0.5rem; border-radius: 3px; color: #fff; }
+.L-G { background: var(--go); } .L-R { background: var(--stop); } .L-A, .L-F { background: var(--accent); color: #1B1405; }
+ol.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; max-height: 330px; overflow-y: auto; }
+ol.log li { display: grid; grid-template-columns: 3.4rem 1fr; gap: 0.5rem; padding: 0.4rem 0.5rem; border-radius: 4px; font-size: 0.86rem; cursor: pointer; border-left: 3px solid transparent; opacity: 0.45; }
+ol.log li.fired { opacity: 1; background: var(--bg); }
+ol.log li.violation { border-left-color: var(--stop); }
+ol.log li.alert { border-left-color: var(--accent); }
+ol.log li.info { border-left-color: var(--info); }
+ol.log .t { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.82rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 0.35rem; vertical-align: -0.1rem; border-radius: 2px; background: var(--sw); }
+
+/* tables */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.65rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 0.75rem/1.3 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; font: 500 0.72rem/1 var(--mono); padding: 0.3rem 0.45rem; border-radius: 3px; white-space: nowrap; }
+.p-real { background: var(--go); color: #fff; }
+.p-syn { background: var(--info); color: #fff; }
+.p-no { background: var(--line); color: var(--ink); }
+
+/* media */
+.media { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+video { width: 100%; border-radius: 6px; border: 1px solid var(--line); background: #000; }
+.stills { display: grid; gap: 0.75rem; }
+figure { margin: 0; display: grid; gap: 0.35rem; }
+figure img { border-radius: 4px; border: 1px solid var(--line); max-width: 100%; height: auto; display: block; }
+img, video { max-width: 100%; }
+figcaption { font-size: 0.85rem; color: var(--muted); }
+
+/* chart */
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; overflow-x: auto; }
+.chart svg { display: block; width: 100%; min-width: 520px; height: auto; }
+.note { font-size: 0.9rem; color: var(--muted); border-left: 3px solid var(--accent); padding-left: 0.8rem; }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; display: grid; gap: 0.5rem; align-content: start; min-width: 0; }
+.card p { font-size: 0.93rem; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.4rem; font-size: 0.95rem; }
+
+/* code */
+.code { display: grid; gap: 0.75rem; }
+.code .bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.code pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; overflow: auto; max-height: 560px; font: 400 0.82rem/1.55 var(--mono); tab-size: 4; }
+.code pre .ln { color: var(--muted); user-select: none; display: inline-block; width: 3.2em; }
+pre.mermaid { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; overflow-x: auto; }
+footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 1.25rem; display: grid; gap: 0.4rem; }
+
+
+/* real clips */
+.clip { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; display: grid; gap: 0.8rem; min-width: 0; }
+.clip-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.clip-head .mono { color: var(--muted); font-size: 0.82rem; }
+.tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #1B1405; }
+.clip .kv { font-size: 0.92rem; }
+.clip .kv dd { font-family: var(--body); }
+.ev { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; }
+
+@media (max-width: 860px) {
+  .replay, .media { grid-template-columns: minmax(0, 1fr); }
+  ol.log { max-height: 240px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <p class="kicker">Intelligent Traffic Management System · Gopalganj, Bihar</p>
+  <h1>ITMS Gopalganj Prototype</h1>
+  <p class="lede">A working Phase 1 prototype that watches a junction through a camera, detects traffic violations, alerts an officer for review, and sets signal green times from real vehicle counts. Detect. Alert. Adapt.</p>
+  <div class="chips">
+    <span class="chip"><b>40</b> automated tests passing</span>
+    <span class="chip"><b>YOLO11</b> + ByteTrack on GPU</span>
+    <span class="chip">Python · SQLite · Streamlit</span>
+    <span class="chip">Arduino signal controller</span>
+    <span class="chip">Tested on <b>3</b> real road videos (shown below)</span>
+  </div>
+</header>
+
+<section id="replay">
+  <div class="head">
+    <p class="kicker">Live replay</p>
+    <h2>Watch the prototype run a junction</h2>
+    <p>This is a 200-second scripted scene at an example layout of Ambedkar Chowk (Banjari Road meets Road 45). Every vehicle position went through the real prototype code: the rules engine, the QR tag checks, the signal controller and the green-time planner. The events on the right are what the code raised. Click an event to jump to it.</p>
+  </div>
+  <div class="replay">
+    <div class="stage">
+      <canvas id="cv" width="1280" height="720" aria-label="Animated top-down view of the junction with vehicles, signals and zones"></canvas>
+      <div class="controls">
+        <button class="primary" id="play" type="button">Pause</button>
+        <span class="clock" id="clock">t = 0.0 s</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Replay position">
+        <select id="speed" aria-label="Replay speed">
+          <option value="1">1× speed</option>
+          <option value="4" selected>4× speed</option>
+          <option value="10">10× speed</option>
+        </select>
+      </div>
+      <div class="legend">
+        <span style="--sw: var(--go)">Green signal / stop line</span>
+        <span style="--sw: var(--stop)">Red signal, no-parking zone</span>
+        <span style="--sw: #C23BD4">Speed trap lines</span>
+        <span style="--sw: #E8C220">Solid centre line</span>
+        <span style="--sw: var(--stop)">Red outline: vehicle with a violation</span>
+      </div>
+    </div>
+    <aside class="panel" aria-live="polite">
+      <div>
+        <h3>Signal</h3>
+        <dl class="kv">
+          <dt>Mode</dt><dd id="mode">FIXED</dd>
+          <dt>Plan</dt><dd id="plan">N 30 · W 30 · E 30 s</dd>
+        </dl>
+        <div class="lights" id="lights"></div>
+      </div>
+      <div>
+        <h3>Queues (vehicles waiting)</h3>
+        <dl class="kv" id="queues"></dl>
+      </div>
+      <div>
+        <h3>Events raised</h3>
+        <ol class="log" id="log"></ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section id="rules">
+  <div class="head">
+    <p class="kicker">What it detects</p>
+    <h2>Problems covered, by problem-statement number</h2>
+    <p>Each violation is saved with its time, place, vehicle class, QR ID if any, and an evidence photo, then waits for an officer to confirm or reject it. Nothing is fined automatically.</p>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Problem</th><th>How the prototype detects it</th><th>Tested on</th></tr></thead>
+    <tbody>
+      <tr><td>17 Fixed-timer signals</td><td>Counts vehicles in PCU at each stop line, measures queues, and sets green times with Webster's method (IRC:93 saturation flow) plus a queue-clearance check, always within 10–60 s</td><td><span class="pill p-syn">Simulation</span> <span class="pill p-real">Real video (counts)</span></td></tr>
+      <tr><td>1 Unwanted parking</td><td>Vehicle stands still in a no-parking zone for 150 s (the "2 to 3 minutes" in the objective)</td><td><span class="pill p-syn">Synthetic</span> <span class="pill p-real">Real video</span></td></tr>
+      <tr><td>5 Wrong-direction driving</td><td>Moves against its lane's direction for 1 s or more (lanes follow left-hand traffic)</td><td><span class="pill p-syn">Synthetic</span> <span class="pill p-real">Real video</span></td></tr>
+      <tr><td>6 Signal jumping</td><td>Crosses the stop line inward while its approach is red, after a 0.5 s grace. Crossing on amber is logged, not fined</td><td><span class="pill p-syn">Synthetic</span> <span class="pill p-no">Needs a signalised clip</span></td></tr>
+      <tr><td>7 Over-speeding</td><td>Two-line speed trap: measured ground distance ÷ time between lines, timed between video frames</td><td><span class="pill p-syn">Synthetic</span> <span class="pill p-no">Needs a measured distance</span></td></tr>
+      <tr><td>8 Lane indiscipline (part)</td><td>Crossing a solid centre line or median</td><td><span class="pill p-syn">Synthetic</span></td></tr>
+      <tr><td>E-rickshaws and autos</td><td>QR tag holds only an ID. Flags unregistered, missing or copied tags and expired stand passes, and records violations per vehicle</td><td><span class="pill p-syn">Synthetic</span> <span class="pill p-real">QR read test</span></td></tr>
+      <tr><td>20 Lack of traffic data</td><td>Counts, queues, signal changes and events saved in a database, with a dashboard and API</td><td><span class="pill p-real">Real video</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="camera">
+  <div class="head">
+    <p class="kicker">Camera AI</p>
+    <h2>The full camera pipeline on a test video</h2>
+    <p>YOLO detects the vehicles, ByteTrack follows each one, and the rules engine decides. This 30-second test clip uses real vehicle photos on a drawn road, so the right answer is known in advance: one wrong-way motorcycle, one car crossing on red, one car parked in the no-parking zone. The prototype raised exactly those three.</p>
+  </div>
+  <div class="media">
+    <video src="media/camera_demo_synthetic_ITMS.mp4" controls muted playsinline preload="metadata" aria-label="Annotated camera demo video"></video>
+    <div class="stills">
+      <figure><img src="media/frame_signal_jump.jpg" alt="Car crossing the Road 45 west stop line while the signal is red" loading="lazy"><figcaption>Car #19 crosses the red stop line at 13.5 s</figcaption></figure>
+      <figure><img src="media/frame_wrong_way.jpg" alt="Motorcycle riding east in the westbound lane" loading="lazy"><figcaption>Motorcycle rides against the lane at 3.6 s</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="real">
+  <div class="head">
+    <p class="kicker">Real-world test</p>
+    <h2>Three real road videos, before and after</h2>
+    <p>Each clip ran through the full pipeline: YOLO11s at 1280 px, ByteTrack, camera-motion compensation, the rules engine and the database. Switch between the original clip and the prototype's output. Green lines are counting lines, grey arrows show each lane's allowed direction, red outlines are no-parking zones, and the top banner lists every violation raised.</p>
+  </div>
+
+  <article class="clip">
+    <div class="clip-head"><h3>Indian road under a flyover</h3><span class="mono">1080p · 12 s · handheld camera</span></div>
+    <div class="tabs" role="tablist" aria-label="Flyover clip view">
+      <button type="button" role="tab" aria-selected="true" data-target="v-flyover" data-src="media/flyover_india_ITMS.mp4">ITMS output</button>
+      <button type="button" role="tab" aria-selected="false" data-target="v-flyover" data-src="media/flyover_india_original.mp4">Original clip</button>
+    </div>
+    <video id="v-flyover" src="media/flyover_india_ITMS.mp4" controls muted playsinline preload="metadata" aria-label="Flyover clip"></video>
+    <dl class="kv">
+      <dt>Counted</dt><dd>Main road 16 (3 car, 7 motorcycle, 6 labelled "truck", mostly autos and e-rickshaws*) · Service road 8</dd>
+      <dt>Violations</dt><dd>2 illegal parking, both correct when checked by eye</dd>
+      <dt>False alerts</dt><dd>0, after the edge-of-frame fix (before it: 1 false wrong-way)</dd>
+      <dt>Camera</dt><dd>366 of 366 frames registered to the road</dd>
+    </dl>
+    <div class="ev">
+      <figure><img src="media/evidence_flyover_parking_302.jpg" alt="Auto-rickshaw boxed in red, standing at the shop kerb on the service road" loading="lazy"><figcaption>Evidence #1: auto standing at the shop kerb (service road)</figcaption></figure>
+      <figure><img src="media/evidence_flyover_parking_17.jpg" alt="Yellow passenger vehicle boxed in red, standing on the edge of the main road" loading="lazy"><figcaption>Evidence #2: passenger vehicle standing on the main-road edge</figcaption></figure>
+    </div>
+    <p class="note">Parking used a 5 s test threshold because the clip is only 12 s long. The real setting is 150 s. *The stock model labels autos and e-rickshaws "truck"; a custom model is needed.</p>
+  </article>
+
+  <article class="clip">
+    <div class="clip-head"><h3>Delhi road, one-way traffic</h3><span class="mono">768×432 · 10 s · slow zoom and pan</span></div>
+    <div class="tabs" role="tablist" aria-label="Delhi clip view">
+      <button type="button" role="tab" aria-selected="true" data-target="v-delhi" data-src="media/delhi_road_ITMS.mp4">ITMS output</button>
+      <button type="button" role="tab" aria-selected="false" data-target="v-delhi" data-src="media/delhi_road_original.mp4">Original clip</button>
+    </div>
+    <video id="v-delhi" src="media/delhi_road_ITMS.mp4" controls muted playsinline preload="metadata" aria-label="Delhi clip"></video>
+    <dl class="kv">
+      <dt>Counted</dt><dd>20 in 10 s (13 car, 4 motorcycle, 2 bus, 1 labelled "truck"*)</dd>
+      <dt>Violations</dt><dd>None raised. All traffic moves one way, so no wrong-way alert is the correct result</dd>
+      <dt>Fixed here</dt><dd>Drivers seen through windscreens are merged into their car</dd>
+      <dt>Camera</dt><dd>297 of 297 frames registered. The counting line stays on the same stretch of road while the camera zooms</dd>
+    </dl>
+    <p class="note">Stock footage preview (iStock, watermarked), used for testing only.</p>
+  </article>
+
+  <article class="clip">
+    <div class="clip-head"><h3>Congested bridge, two carriageways</h3><span class="mono">1080p · 9 s · drone flying forward</span></div>
+    <div class="tabs" role="tablist" aria-label="Bridge clip view">
+      <button type="button" role="tab" aria-selected="true" data-target="v-bridge" data-src="media/bridge_drone_ITMS.mp4">ITMS output</button>
+      <button type="button" role="tab" aria-selected="false" data-target="v-bridge" data-src="media/bridge_drone_original.mp4">Original clip</button>
+    </div>
+    <video id="v-bridge" src="media/bridge_drone_ITMS.mp4" controls muted playsinline preload="metadata" aria-label="Bridge clip"></video>
+    <dl class="kv">
+      <dt>Queues</dt><dd>13–14 vehicles waiting on each carriageway</dd>
+      <dt>Counted</dt><dd>14 (5 left, 9 right) before the drone flies past the counting line</dd>
+      <dt>Tracking</dt><dd>Car IDs stayed stable for the whole clip</dd>
+      <dt>Camera</dt><dd>232 of 232 frames registered. The drone zooms 1.29× and the zones stay on the road</dd>
+    </dl>
+  </article>
+
+  <div class="cols">
+    <div class="card"><h3>Moving cameras</h3><p>Zones drawn on the first frame slid off the road. Each frame is now matched to the first using background optical flow and a homography.</p></div>
+    <div class="card"><h3>Riders and drivers</h3><p>YOLO boxes a motorcycle rider, or a driver behind a windscreen, as a separate "person". These are now merged into the vehicle, which stopped duplicate violations.</p></div>
+    <div class="card"><h3>Vehicles at the frame edge</h3><p>A parked e-rickshaw cut off by the frame edge looked as if it was moving. Boxes touching the frame edge are no longer used as evidence.</p></div>
+    <div class="card"><h3>Small, distant vehicles</h3><p>Running the YOLO11s model at 1280 px finds about twice as many vehicles as the default setting, at about 20 frames per second on a laptop GPU.</p></div>
+  </div>
+  <p class="note">Not yet verified: counts were not checked against a manual count, no clip shows a traffic signal (so red-light detection was not tested on real video), and none of the clips is from Gopalganj.</p>
+</section>
+
+<section id="timers">
+  <div class="head">
+    <p class="kicker">Adapt</p>
+    <h2>Fixed timer vs smart timer</h2>
+    <p>Both timers ran on exactly the same random arrivals for one hour, repeated over 5 random seeds. The smart timer re-plans every cycle from what the stop-line counters measured.</p>
+  </div>
+  <div class="chart" id="chart" role="img" aria-label="Bar chart comparing fixed and smart timers"></div>
+  <p class="note">The traffic here is synthetic, and this is a simple queueing model, not SUMO or field data. Treat the result as a method check until the week-1 field count replaces the demand.</p>
+</section>
+
+<section id="how">
+  <div class="head">
+    <p class="kicker">How it works</p>
+    <h2>From camera to signal and officer</h2>
+  </div>
+<pre class="mermaid">
+flowchart LR
+  CAM["Camera"] --> AI["YOLO11 + ByteTrack<br/>vehicle detection and tracking"]
+  AI --> RULES["Rules engine<br/>parking · wrong way · red light<br/>speed · solid line · QR tags"]
+  RULES --> DB[("Database<br/>counts · events · evidence")]
+  RULES --> PLAN["Planner<br/>Webster + queue clearance"]
+  PLAN --> CTRL["Signal controller<br/>enforces safety"]
+  CTRL --> RULES
+  DB --> DASH["Dashboard + API"]
+  DASH --> OFF["Officer confirms<br/>or rejects"]
+</pre>
+  <div class="cols">
+    <div class="card"><h3>The AI only requests</h3><p>The controller refuses any green outside 10–60 s. It starts a new plan only at the next cycle, always runs amber and then all-red, and never shows two greens.</p></div>
+    <div class="card"><h3>Fails safe</h3><p>If the AI goes silent for 10 s, the junction returns to fixed timing. On a fault it switches to flashing amber until reset. The Arduino firmware enforces the same rules.</p></div>
+    <div class="card"><h3>A person decides</h3><p>Every violation waits for an officer's confirmation, with their name or ID. E-challans also need State certification of the cameras (MV Act s.136A, Rule 167A).</p></div>
+    <div class="card"><h3>Privacy</h3><p>QR tags carry only an ID. Evidence is deleted after 30 days unless an officer confirmed it.</p></div>
+  </div>
+</section>
+
+<section id="code">
+  <div class="head">
+    <p class="kicker">Source code</p>
+    <h2>Code and access</h2>
+    <p>The prototype's source code is kept in a private GitHub repository: the Python core and camera layer, the dashboard, the Arduino signal-controller firmware and 40 automated tests. Team members are added by invitation. To request access, contact Aditya Kumar at <span class="mono">adityacsc99@gmail.com</span>.</p>
+  </div>
+</section>
+
+<section id="next">
+  <div class="head">
+    <p class="kicker">Status</p>
+    <h2>What is still needed before a real junction</h2>
+  </div>
+  <ul class="plain">
+    <li>A recorded clip from Ambedkar Chowk, taken from a fixed, high position with the signal in view and with Traffic Police permission. The zones must then be calibrated on it.</li>
+    <li>A custom-trained model for autos and e-rickshaws. The stock model labels them "truck", "car" or "bus".</li>
+    <li>A manual count on a Gopalganj clip, to measure counting accuracy before quoting any figure.</li>
+    <li>Week-1 field counts to replace the synthetic demand in the timer comparison.</li>
+    <li>Larger QR tags or close-range cameras. In lab tests a 20 cm tag read reliably only within 3–4 m of a 1080p camera.</li>
+    <li>A certified signal controller, and State certification of the cameras, before any field use.</li>
+  </ul>
+</section>
+
+<footer>
+  <span>ITMS Gopalganj · Phase 1 prototype · November 2026</span>
+  <span>The junction layout, demand and QR registry in this demo are examples. No real personal data is used.</span>
+</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const LABEL = {
+    signal_jump: "Red-light jump", amber_crossing: "Crossed on amber (logged)", wrong_way: "Wrong-way driving",
+    illegal_parking: "Illegal parking", qr_unknown: "Unregistered QR tag", qr_missing: "Auto with no QR tag",
+    qr_invalid: "Unreadable QR tag", qr_plate_mismatch: "QR tag and plate differ", qr_pass_expired: "Stand pass expired",
+    lane_line_crossing: "Crossed the solid line", over_speeding: "Over-speeding"
+  };
+  const CLS = { car: "#6E8FB5", motorcycle: "#C98A3D", e_rickshaw: "#2FA39A", auto_rickshaw: "#E2B53A",
+                bus: "#7A9E4E", truck: "#8C7A6B", person: "#D06A8C" };
+
+  /* ---------------- replay ---------------- */
+  const R = { d: null, i: 0, playing: true, speed: 4, acc: 0, last: 0, plan: null };
+  const cv = $("cv"), g = cv.getContext("2d");
+
+  function detail(e) {
+    const x = e.details || {};
+    if (e.type === "over_speeding") return `${x.speed_kmh} km/h in a ${x.limit_kmh} km/h trap`;
+    if (e.type === "illegal_parking") return `stood ${Math.round(x.dwell_s)} s in ${e.where}` + (e.qr ? ` · QR ${e.qr}` : "");
+    if (e.type === "signal_jump") return `approach ${e.where}, red for ${x.red_for_s} s`;
+    if (e.type === "qr_unknown") return `tag ${e.qr} is not registered`;
+    if (e.where) return `at ${e.where}`;
+    return "";
+  }
+
+  function buildLog() {
+    const ol = $("log");
+    ol.innerHTML = "";
+    R.d.events.forEach((e, k) => {
+      const li = document.createElement("li");
+      li.className = e.severity;
+      li.tabIndex = 0;
+      li.dataset.t = e.t;
+      li.innerHTML = `<span class="t">${e.t.toFixed(1)}s</span><span><b>${LABEL[e.type] || e.type}</b><br>` +
+        `<span style="color:var(--muted)">${e.cls} #${e.id} · ${detail(e)}</span></span>`;
+      const go = () => { seekTo(Math.max(0, e.t - 2)); };
+      li.addEventListener("click", go);
+      li.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+      ol.appendChild(li);
+    });
+  }
+
+  function seekTo(t) {
+    R.i = Math.min(R.d.frames.length - 1, Math.round(t * R.d.fps));
+    R.plan = null;
+    for (let k = 0; k <= R.i; k++) if (R.d.frames[k].plan) R.plan = R.d.frames[k].plan;
+    render();
+  }
+
+  function poly(pts) { g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); }
+
+  function drawScene(f) {
+    const z = R.d.zones;
+    g.fillStyle = css("--verge"); g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = css("--road");
+    z.lanes.forEach((l) => { poly(l.polygon); g.fill(); });
+    g.fillRect(520, 300, 240, 220);
+    // lane markings
+    g.strokeStyle = css("--mark"); g.lineWidth = 3; g.setLineDash([26, 22]);
+    [[[640, 0], [640, 300]], [[0, 460], [100, 460]], [[500, 460], [520, 460]], [[760, 460], [1280, 460]]].forEach(([a, b]) => {
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); });
+    g.setLineDash([]);
+    (z.solid_lines || []).forEach((s) => { g.strokeStyle = "#E8C220"; g.lineWidth = 5; g.beginPath(); g.moveTo(...s.p1); g.lineTo(...s.p2); g.stroke(); });
+    // no-parking zones
+    z.no_parking.forEach((n) => {
+      g.save(); poly(n.polygon); g.clip();
+      g.strokeStyle = css("--stop"); g.globalAlpha = 0.45; g.lineWidth = 3;
+      for (let x = -800; x < 1400; x += 18) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 720, 720); g.stroke(); }
+      g.restore();
+      g.strokeStyle = css("--stop"); g.lineWidth = 3; poly(n.polygon); g.stroke();
+      g.fillStyle = css("--stop"); g.font = "600 20px " + css("--mono");
+      const xs = n.polygon.map((p) => p[0]), ys = n.polygon.map((p) => p[1]);
+      const tall = Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs);
+      if (tall) g.fillText("NO PARKING " + n.id, Math.max(...xs) + 10, Math.min(...ys) + 20);
+      else g.fillText("NO PARKING " + n.id, Math.min(...xs), Math.max(...ys) + 26);
+    });
+    // speed traps
+    (z.speed_traps || []).forEach((s) => {
+      g.strokeStyle = "#C23BD4"; g.lineWidth = 4;
+      [s.line_a, s.line_b].forEach((l) => { g.beginPath(); g.moveTo(...l.p1); g.lineTo(...l.p2); g.stroke(); });
+      g.fillStyle = "#C23BD4"; g.font = "600 20px " + css("--mono");
+      g.fillText(`SPEED TRAP ${s.limit_kmh} km/h · ${s.distance_m} m`, s.line_b.p1[0] - 10, s.line_a.p2[1] + 30);
+    });
+    // stop lines and signal heads
+    const col = (c) => c === "G" ? css("--go") : c === "R" ? css("--stop") : css("--accent");
+    const heads = { N: [500, 205], W: [440, 300], E: [790, 540] };   // on the verge beside each stop line
+    Object.entries(z.stop_lines).forEach(([a, s]) => {
+      const c = f.c[a];
+      g.strokeStyle = col(c); g.lineWidth = 9; g.beginPath(); g.moveTo(...s.p1); g.lineTo(...s.p2); g.stroke();
+      const [hx, hy] = heads[a] || [s.p1[0], s.p1[1]];
+      g.fillStyle = "#111"; g.fillRect(hx, hy, 34, 86);
+      ["R", "A", "G"].forEach((L, k) => {
+        const on = (c === L) || (c === "F" && L === "A");
+        g.beginPath(); g.arc(hx + 17, hy + 15 + k * 28, 11, 0, 7);
+        g.fillStyle = on ? col(L) : "#333"; g.fill();
+      });
+      g.fillStyle = css("--ink"); g.font = "600 22px " + css("--body");
+    });
+    // road names
+    g.fillStyle = css("--ink"); g.font = "600 22px " + css("--body");
+    g.fillText(R.d.names.N, 735, 40);
+    g.fillText(R.d.names.W, 20, 390);
+    g.textAlign = "right";
+    g.fillText(R.d.names.E, 1265, 390);
+    g.textAlign = "left";
+  }
+
+  function drawVehicles(f) {
+    const t = f.t;
+    const flagged = new Map();
+    R.d.events.forEach((e) => { if (e.t <= t && e.severity !== "info") flagged.set(e.id, e); });
+    f.d.forEach(([id, cls, x1, y1, x2, y2]) => {
+      const w = x2 - x1, h = y2 - y1;
+      g.fillStyle = CLS[cls] || "#999";
+      if (cls === "person") { g.beginPath(); g.arc(x1 + w / 2, y2 - 12, 12, 0, 7); g.fill(); }
+      else { g.beginPath(); g.roundRect ? g.roundRect(x1, y1 + h * 0.35, w, h * 0.65, 8) : g.rect(x1, y1 + h * 0.35, w, h * 0.65); g.fill(); }
+      const ev = flagged.get(id);
+      if (ev) { g.strokeStyle = css("--stop"); g.lineWidth = 5; g.strokeRect(x1 - 4, y1 + h * 0.35 - 4, w + 8, h * 0.65 + 8); }
+      g.fillStyle = css("--ink"); g.font = "500 18px " + css("--mono");
+      g.fillText(`#${id} ${cls.replace("_", "-")}`, x1, y1 + h * 0.35 - 8);
+    });
+    // banner for the latest event
+    const recent = R.d.events.filter((e) => e.t <= t && t - e.t < 4).pop();
+    if (recent) {
+      const txt = `${recent.t.toFixed(1)} s  ${LABEL[recent.type] || recent.type}  ·  ${recent.cls} #${recent.id}`;
+      g.font = "600 28px " + css("--body");
+      const w = g.measureText(txt).width + 32;
+      g.fillStyle = recent.severity === "violation" ? css("--stop") : recent.severity === "alert" ? css("--accent") : css("--info");
+      g.fillRect(16, 648, w, 52);
+      g.fillStyle = recent.severity === "alert" ? "#1B1405" : "#fff";
+      g.fillText(txt, 32, 684);
+    }
+  }
+
+  function render() {
+    const f = R.d.frames[R.i];
+    if (f.plan) R.plan = f.plan;
+    drawScene(f); drawVehicles(f);
+    $("clock").textContent = `t = ${f.t.toFixed(1)} s`;
+    $("seek").value = R.i;
+    $("mode").textContent = f.m;
+    const p = R.plan ? R.plan.greens : { N: 30, W: 30, E: 30 };
+    $("plan").textContent = Object.entries(p).map(([a, s]) => `${a} ${s}`).join(" · ") + " s";
+    $("lights").innerHTML = Object.entries(f.c).map(([a, c]) =>
+      `<span class="light L-${c}">${a} · ${({ G: "green", A: "amber", R: "red", F: "flashing" })[c]}</span>`).join("");
+    $("queues").innerHTML = Object.entries(f.q).map(([a, n]) => `<dt>${R.d.names[a]}</dt><dd>${n}</dd>`).join("");
+    document.querySelectorAll("#log li").forEach((li) => li.classList.toggle("fired", +li.dataset.t <= f.t));
+  }
+
+  function tick(now) {
+    if (R.d && R.playing) {
+      const dt = R.last ? (now - R.last) / 1000 : 0;
+      R.acc += dt * R.d.fps * R.speed;
+      const step = Math.floor(R.acc);
+      if (step > 0) {
+        R.acc -= step;
+        R.i += step;
+        if (R.i >= R.d.frames.length) { R.i = 0; R.plan = null; }
+        render();
+      }
+    }
+    R.last = now;
+    requestAnimationFrame(tick);
+  }
+
+  $("play").addEventListener("click", () => {
+    R.playing = !R.playing; $("play").textContent = R.playing ? "Pause" : "Play";
+  });
+  $("speed").addEventListener("change", (e) => { R.speed = +e.target.value; });
+  $("seek").addEventListener("input", (e) => { seekTo(+e.target.value / R.d.fps); });
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    R.playing = false; $("play").textContent = "Play";
+  }
+
+  fetch("replay_demo.json").then((r) => r.json()).then((d) => {
+    R.d = d;
+    $("seek").max = d.frames.length - 1;
+    buildLog();
+    seekTo(0);
+    requestAnimationFrame(tick);
+  }).catch(() => { $("log").innerHTML = "<li class='fired'>Could not load the replay data.</li>"; });
+
+
+  /* ---------------- clip tabs ---------------- */
+  document.querySelectorAll(".tabs").forEach((tabs) => {
+    tabs.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      tabs.querySelectorAll("button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+      const v = document.getElementById(b.dataset.target);
+      const at = v.currentTime || 0, playing = !v.paused;
+      v.src = b.dataset.src;
+      v.addEventListener("loadedmetadata", () => { v.currentTime = Math.min(at, v.duration || at); if (playing) v.play().catch(() => {}); }, { once: true });
+    }));
+  });
+
+  /* ---------------- timer chart ---------------- */
+  fetch("timer_comparison.json").then((r) => r.json()).then((c) => {
+    const f = c.results.fixed, s = c.results.smart;
+    const rows = [
+      { label: "Average delay per vehicle (s)", a: f.avg_delay_s, b: s.avg_delay_s },
+      { label: "Left in queue at the end (PCU)", a: f.left_in_queue_pcu, b: s.left_in_queue_pcu },
+      { label: "Banjari Road delay (s)", a: f.avg_delay_by_approach_s_seed1.N, b: s.avg_delay_by_approach_s_seed1.N },
+      { label: "Road 45 west delay (s)", a: f.avg_delay_by_approach_s_seed1.W, b: s.avg_delay_by_approach_s_seed1.W },
+      { label: "Road 45 east delay (s)", a: f.avg_delay_by_approach_s_seed1.E, b: s.avg_delay_by_approach_s_seed1.E }
+    ];
+    const W = 760, L = 230, R2 = 70, rowH = 62, H = 40 + rows.length * rowH;
+    const max = Math.ceil(Math.max(...rows.flatMap((r) => [r.a, r.b])) / 10) * 10;
+    const x = (v) => L + (W - L - R2) * v / max;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+    for (let v = 0; v <= max; v += 10) {
+      svg += `<line x1="${x(v)}" y1="24" x2="${x(v)}" y2="${H - 8}" stroke="var(--line)" stroke-width="1"/>` +
+             `<text x="${x(v)}" y="16" font-size="11" text-anchor="middle" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${v}</text>`;
+    }
+    rows.forEach((r, k) => {
+      const y = 34 + k * rowH;
+      svg += `<text x="0" y="${y + 20}" font-size="13" fill="var(--ink)" font-family="IBM Plex Sans, sans-serif">${r.label}</text>`;
+      svg += `<rect x="${L}" y="${y}" width="${x(r.a) - L}" height="18" fill="var(--muted)" rx="2"/>` +
+             `<text x="${x(r.a) + 6}" y="${y + 14}" font-size="12" fill="var(--ink)" font-family="IBM Plex Mono, monospace">${r.a} fixed</text>`;
+      svg += `<rect x="${L}" y="${y + 22}" width="${x(r.b) - L}" height="18" fill="var(--accent)" rx="2"/>` +
+             `<text x="${x(r.b) + 6}" y="${y + 36}" font-size="12" fill="var(--ink)" font-family="IBM Plex Mono, monospace">${r.b} smart</text>`;
+    });
+    svg += `</svg>`;
+    $("chart").innerHTML = svg +
+      `<p class="mono" style="margin-top:.6rem;color:var(--muted)">Average delay ${c.delay_change_pct}% with the smart timer · fixed plan ${Object.entries(c.fixed_plan).map(([a, s]) => a + " " + s).join(", ")} s</p>`;
+  }).catch(() => { $("chart").textContent = "Could not load the comparison data."; });
+
+})();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({ startOnLoad: true, theme: (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "default" });</script>
+</body>
+</html>
